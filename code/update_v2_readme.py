@@ -32,7 +32,7 @@ FINAL_GUIDE = """**这张图怎么看（VitaminC v2 独立 test，2,000 条）�
 | 左上 | test accuracy（%），横柱越长越准确 | 比较同一份测试题上的结果；这里的阈值已经固定 |
 | 右上 | 与 JEV 的 accuracy 差值（百分点）；圆点是本次差值，横线是按页面配对 bootstrap 得到的 95% 区间，竖虚线是 0 | 整段在右边才支持正收益；整段在左边支持负收益；跨过 0 时不能确定稳定改善或下降 |
 | 左下 | 根据终态请求重建的每条样本耗时（秒）；圆点是平均值，叉号是 P95 | 越靠左越快。级联把 JEV 耗时与被转交时的 LLM 耗时相加，不含排队、重试与编排 |
-| 右下 | 按历史价格假设计算的 LLM 部分费用（美元）；短线是价格假设上下界，不是 95% 统计区间 | 不含 JEV 费用。Token usage incomplete 表示缺少 token 用量，不能当作零费用；JEV only 的 LLM 部分为零也不表示 JEV 免费 |
+| 右下 | 按历史价格假设计算的 LLM 部分费用（美元）；短线是价格假设上下界，不是 95% 统计区间；空心向右三角表示已记录用量的费用下界 | 不含 JEV 费用。Qwen only 的 ≥ $0.66466 是 1,999 次有完整 token 记录的费用，另 1 次拒绝请求费用未知；不是完整的 2,000 次费用。JEV only 的 LLM 部分为零也不表示 JEV 免费 |
 
 右上图中三个级联都没有落在明确的正收益区间；其中 DeepSeek 级联的整个区间在 0 左侧。少用 LLM 与提高准确率是两个不同问题，要分别看。
 """
@@ -112,9 +112,18 @@ def main():
                     if row['method'] == 'llm_only' and int(row.get('llm_provider_refusals') or 0)]
         if refusals:
             fallbacks = sum(int(row['llm_fallbacks']) for row in rows if row['method'] == 'cascade')
-            lines += ['', '服务商内容审查拒绝：' + '；'.join(refusals) + f'。这些样本保留在分母中，单模型计错，若被转交则回退 JEV；本轮三个级联合计实际回退 {fallbacks} 条。未报告 token 用量的请求不假定免费，相应费用估算留空。']
+            lines += ['', '服务商内容审查拒绝：' + '；'.join(refusals) + f'。这些样本保留在分母中，单模型计错，若被转交则回退 JEV；本轮三个级联合计实际回退 {fallbacks} 条。未报告 token 用量的请求不假定免费，完整费用估算仍留空；图中另显示已记录用量的费用下界。']
         lines += ['', '![v2 最终评估](code/final_eval_results_v2/final_eval_results.png)', '', FINAL_GUIDE.strip(), '',
                   '完整成本、延迟及调用量见 [summary.csv](code/final_eval_results_v2/summary.csv)，口径见 [报告元数据](code/final_eval_results_v2/report_metadata.json)。', '']
+        for row in rows:
+            if row['method'] != 'llm_only' or row['llm_estimated_cost_usd_low']:
+                continue
+            rates = metadata['llm_rates_usd_per_million_tokens'][row['llm_model']]
+            if rates[0] == rates[1]:
+                inp, output = rates[0]
+                subtotal = (int(row['llm_input_tokens_observed']) * inp + int(row['llm_output_tokens_observed']) * output) / 1_000_000
+                lines += [f"**{row['llm_model']} 费用补充：** 已记录输入 {int(row['llm_input_tokens_observed']):,} tokens、输出 {int(row['llm_output_tokens_observed']):,} tokens，按每百万 input/output tokens ${inp:g}/${output:g} 计算，已记录部分为 **${subtotal:.5f}**。缺失请求的用量和计费仍未知，因此图中以 `≥` 表示相同历史价格口径下的费用下界，不填造完整费用，也不改变 accuracy 或原始 summary.csv。", '']
+        lines += ['绘图数据见 [cost_plot_data.csv](code/final_eval_results_v2/cost_plot_data.csv)，来源哈希见 [cost_plot_metadata.json](code/final_eval_results_v2/cost_plot_metadata.json)。从仓库根目录离线重画：`python code/plot_final_eval_v2.py`；不调用 API。', '']
         for row in rows:
             if row['method'] != 'cascade':
                 continue

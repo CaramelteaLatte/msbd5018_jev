@@ -1,0 +1,37 @@
+{
+  "summary_sha256": "ec7ece732257de4ccf3ebf4b69c19e6ed704da79188874e1f11a3fd6c593b409",
+  "report_metadata_sha256": "b1e63ce5139977b1f9c2ac3ff2dbe79b4f875d316f6a0c292f30b1519aed5cd1",
+  "llm_rates_usd_per_million_tokens": {
+    "qwen3.8-max": [
+      [
+        2.0,
+        6.0
+      ],
+      [
+        2.0,
+        6.0
+      ]
+    ],
+    "deepseek-v4.1-flash-1017": [
+      [
+        0.15,
+        0.6
+      ],
+      [
+        0.3,
+        1.2
+      ]
+    ],
+    "kimi-k3.1-pro": [
+      [
+        2.0,
+        10.0
+      ],
+      [
+        2.0,
+        10.0
+      ]
+    ]
+  },
+  "cost_note": "Historical-price estimates from terminal calls only; JEV excluded. Incomplete usage is displayed as an observed-token subtotal/lower bound. Missing charges are unknown, not zero; full costs remain null in summary.csv."
+}

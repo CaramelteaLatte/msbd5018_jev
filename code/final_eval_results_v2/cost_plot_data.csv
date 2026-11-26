@@ -1,0 +1,8 @@
+method,llm_model,llm_calls,input_usage_calls,output_usage_calls,input_tokens_observed,output_tokens_observed,display_kind,displayed_cost_usd_low,displayed_cost_usd_high,full_llm_cost_usd_low,full_llm_cost_usd_high
+jev_only,,0,0,0,0,0,complete_estimate,0.0,0.0,0.0,0.0
+llm_only,qwen3.8-max,2000,1999,1999,326333,1999,observed_usage_lower_bound,0.66466,0.66466,,
+cascade,qwen3.8-max,185,185,185,30927,185,complete_estimate,0.062964,0.062964,0.062964,0.062964
+llm_only,deepseek-v4.1-flash-1017,2000,2000,2000,282347,4000,complete_estimate,0.044752049999999995,0.08950409999999999,0.044752049999999995,0.08950409999999999
+cascade,deepseek-v4.1-flash-1017,80,80,80,11823,160,complete_estimate,0.0018694500000000001,0.0037389000000000003,0.0018694500000000001,0.0037389000000000003
+llm_only,kimi-k3.1-pro,2000,2000,2000,337219,14495,complete_estimate,0.819388,0.819388,0.819388,0.819388
+cascade,kimi-k3.1-pro,4,4,4,688,31,complete_estimate,0.001686,0.001686,0.001686,0.001686

@@ -12,6 +12,8 @@
 
 这些结果针对各自的数据和请求设置，不能用跨数据集分数高低给模型排一个通用名次。两套数据都直接提供证据；这里评估的是核验环节，尚未评估我们自己的检索器。
 
+Group 16 的英文提交报告见 [result.md](result.md)（[PDF 导出](result_group16.pdf)），包含团队成员、主要测试分数、置信区间和两张结果汇总图。
+
 **先认识图表中反复出现的词：**
 
 | 图表用词 | 通俗解释 |
@@ -124,6 +126,26 @@ v1 使用 [阿里云百炼](https://bailian.console.aliyun.com/cn-beijing/model/
 - glm-5.3-prime：太贵了，最后我们不调了
 
 百炼国际站（新加坡）的 API key 通过 `DASHSCOPE_API_KEY` 配置。实验中北京区 API key 无法调用当前国际站地址，改为新加坡区后可以调用；当时使用新加坡 VPN 节点。
+
+#### 模型版本与参数规模
+
+以下资料于 **2026-11-26** 查阅。模型标识与 [run_pilot.py](code/run_pilot.py)、[VitaminC v2 请求配置](code/threshold_results_v2/selected_threshold.json)和 [RAGTruth 请求配置](code/ragtruth_validation_results/selected_threshold.json)对应。正式实验使用 JEV、Qwen、DeepSeek 和 Kimi；GLM 只参与首次 VitaminC pilot。
+
+这里的“模型大小”指**参数量**，不是上下文长度、输出 token 上限或模型文件占用的空间。`B = 10 亿`，`T = 1 万亿`。MoE（混合专家）模型只在处理每个 token 时激活部分参数，因此需要同时区分整体规模和实际参与计算的参数。
+
+| 模型 | 本项目调用的版本 | 公开参数规模 | 每 token 激活参数 | 官方来源 |
+|---|---|---|---|---|
+| JEV | `jev-1.14.0` | **已查阅的官方资料未给出，无法确认** | 未查到披露 | [模型文档](https://docs.typesafe.ai/models)、[1.14 发布说明](https://typesafe.ai/blog/jev-1-14) |
+| DeepSeek | `deepseek-v4.1-flash-1017` | 技术报告列出 **552B 主干 + 196B Engram 记忆模块**，这两部分合计约 **748B** | 输入处理（prefill）约 **8B**；输出生成（decode）约 **16B** | [1017 模型卡](https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1017)、[V4.1 Flash 技术报告 §2.1](https://arxiv.org/html/2609.19969v1#S2.SS1) |
+| Qwen | `qwen3.8-max` | **2.4T**（约 2.4 万亿） | **95B**（约 950 亿） | [官方发布说明](https://www.qwencloud.com/news/qwen-3-8-max)、[基础模型卡](https://huggingface.co/Qwen/Qwen3.8-2.4T-A95B) |
+| Kimi | `kimi-k3.1-pro` | **2.8T**（约 2.8 万亿） | **104B**（约 1,040 亿） | [官方模型卡](https://huggingface.co/moonshotai/Kimi-K3.1-Pro) |
+| GLM（仅 pilot） | `glm-5.3-prime` | Prime 未单独披露；基础 **GLM-5.3** 的官方标注为 **744B**，仅作参考 | 基础 GLM-5.3 为 **40B**；Prime 未单独确认 | [Prime 服务说明](https://docs.qwencloud.com/models/glm-5-3-prime)、[GLM 官方模型表](https://github.com/zai-org/GLM-5#download-model) |
+
+**参数口径的边界：** DeepSeek 的 1017 模型卡将其描述为 V4.1 Flash 的小版本更新，并引用同一份技术报告；上表沿用该报告的架构口径，748B 是主干与 Engram 两部分之和，不作为 API 后端全部权重的精确计数。Qwen 的官方模型卡说明 Max 服务基于 Qwen3.8-2.4T-A95B，并提供额外功能。GLM Prime 被服务商描述为 GLM-5.3 的加速版本，基础模型的数值不能直接当作 Prime 后端已核实的参数量。本项目均通过 API 调用，没有取得后端权重来独立测量参数数量、量化精度或显存占用。
+
+**关于 JEV 的结论：** 可以确认我们调用的版本是 `jev-1.14.0`；截至上述查阅日期，没有在查阅的官方模型文档、首次发布文章或 1.14 发布说明中找到具体参数量。准确表述为：**“在已查阅的官方公开资料中，未找到参数量披露。”** 英文可写为 **“Parameter count: Not disclosed in the consulted official documentation.”** 这不等于证明所有渠道都从未提及；费用低、响应快也不足以反推出它是几 B 参数。因此报告将其描述为专用核验模型，不据此宣称“小参数模型战胜大参数模型”。[首次发布文章](https://typesafe.ai/blog/introducing-system-one-models-and-jev)
+
+参数规模也不能单独解释本项目的准确率、费用和延迟差异；这些结果还受到任务、提示词、thinking 设置、输出长度以及服务部署条件的影响，应以实际实验记录分别比较。
 
 ### 2.3 `run_pilot.py`
 
@@ -394,7 +416,7 @@ JEV only：80.45%。
 | llm_only / kimi-k3.1-pro | 77.65% | 76.14% | — | — / — | -6.25 [-8.01, -4.50] |
 | cascade / kimi-k3.1-pro | 83.75% | 81.62% | 4（0.20%） | 0 / 3 | -0.15 [-0.34, +0.00] |
 
-服务商内容审查拒绝：qwen3.8-max：1 条。这些样本保留在分母中，单模型计错，若被转交则回退 JEV；本轮三个级联合计实际回退 0 条。未报告 token 用量的请求不假定免费，相应费用估算留空。
+服务商内容审查拒绝：qwen3.8-max：1 条。这些样本保留在分母中，单模型计错，若被转交则回退 JEV；本轮三个级联合计实际回退 0 条。未报告 token 用量的请求不假定免费，完整费用估算仍留空；图中另显示已记录用量的费用下界。
 
 ![v2 最终评估](code/final_eval_results_v2/final_eval_results.png)
 
@@ -405,11 +427,15 @@ JEV only：80.45%。
 | 左上 | test accuracy（%），横柱越长越准确 | 比较同一份测试题上的结果；这里的阈值已经固定 |
 | 右上 | 与 JEV 的 accuracy 差值（百分点）；圆点是本次差值，横线是按页面配对 bootstrap 得到的 95% 区间，竖虚线是 0 | 整段在右边才支持正收益；整段在左边支持负收益；跨过 0 时不能确定稳定改善或下降 |
 | 左下 | 根据终态请求重建的每条样本耗时（秒）；圆点是平均值，叉号是 P95 | 越靠左越快。级联把 JEV 耗时与被转交时的 LLM 耗时相加，不含排队、重试与编排 |
-| 右下 | 按历史价格假设计算的 LLM 部分费用（美元）；短线是价格假设上下界，不是 95% 统计区间 | 不含 JEV 费用。Token usage incomplete 表示缺少 token 用量，不能当作零费用；JEV only 的 LLM 部分为零也不表示 JEV 免费 |
+| 右下 | 按历史价格假设计算的 LLM 部分费用（美元）；短线是价格假设上下界，不是 95% 统计区间；空心向右三角表示已记录用量的费用下界 | 不含 JEV 费用。Qwen only 的 ≥ $0.66466 是 1,999 次有完整 token 记录的费用，另 1 次拒绝请求费用未知；不是完整的 2,000 次费用。JEV only 的 LLM 部分为零也不表示 JEV 免费 |
 
 右上图中三个级联都没有落在明确的正收益区间；其中 DeepSeek 级联的整个区间在 0 左侧。少用 LLM 与提高准确率是两个不同问题，要分别看。
 
 完整成本、延迟及调用量见 [summary.csv](code/final_eval_results_v2/summary.csv)，口径见 [报告元数据](code/final_eval_results_v2/report_metadata.json)。
+
+**qwen3.8-max 费用补充：** 已记录输入 326,333 tokens、输出 1,999 tokens，按每百万 input/output tokens $2/$6 计算，已记录部分为 **$0.66466**。缺失请求的用量和计费仍未知，因此图中以 `≥` 表示相同历史价格口径下的费用下界，不填造完整费用，也不改变 accuracy 或原始 summary.csv。
+
+绘图数据见 [cost_plot_data.csv](code/final_eval_results_v2/cost_plot_data.csv)，来源哈希见 [cost_plot_metadata.json](code/final_eval_results_v2/cost_plot_metadata.json)。从仓库根目录离线重画：`python code/plot_final_eval_v2.py`；不调用 API。
 
 - JEV + qwen3.8-max：区间包含零，尚不能判定稳定增益或损害。
 - JEV + deepseek-v4.1-flash-1017：当前样本的区间支持负收益。
@@ -801,7 +827,7 @@ RAGTruth 中尤其要注意误报：JEV 找到了 160 段原标注幻觉回答�
 | VitaminC v1 最终结果 | 保留的 [历史图](assets/eval_final_results.png)，图内注明来自 v1 summary.csv；当前 final eval 入口已升级为 v2 |
 | VitaminC v1 审计 | [audit_experiments.py](code/audit_experiments.py) 中 `write_plot()` |
 | VitaminC v2 阈值与五折 | [run_threshold.py](code/run_threshold.py) 中 `plot_reports()` |
-| VitaminC v2 最终结果 | [run_final_eval.py](code/run_final_eval.py) 中 `plot_reports()` |
+| VitaminC v2 最终结果 | [run_final_eval.py](code/run_final_eval.py) 中 `plot_reports()`；[plot_final_eval_v2.py](code/plot_final_eval_v2.py) 可从汇总表离线重画，缺失费用仅补已记录部分的下界 |
 | RAGTruth pilot | [ragtruth_eval.py](code/ragtruth_eval.py) 中 `plot_report()` |
 | RAGTruth 阈值、五折、最终结果与混淆矩阵 | [ragtruth_plots.py](code/ragtruth_plots.py) |
 | RAGTruth 费用、调用次数与耗时 | [plot_ragtruth_costs.py](code/plot_ragtruth_costs.py)，默认读取独立 test 的 token 与历史美元单价，加上 JEV 平均费用分摊；--pricing billed 单独重建账单复核图 |

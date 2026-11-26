@@ -76,7 +76,23 @@ def summarize(method, model, samples, results, cutoff, jev_rates=None, jev_per_1
     return row, metrics, predictions, interval
 
 
-def plot_reports(out, rows):
+def cost_plot_row(row, rates):
+    """Expose an observed-usage subtotal without filling an unknown full cost."""
+    low, high = row['llm_estimated_cost_usd_low'], row['llm_estimated_cost_usd_high']
+    kind = 'complete_estimate' if low is not None and high is not None else 'unavailable'
+    if kind == 'unavailable' and rates and (row['llm_calls_with_input_tokens'] or row['llm_calls_with_output_tokens']):
+        low, high = ((row['llm_input_tokens_observed'] * inp + row['llm_output_tokens_observed'] * out) / 1_000_000
+                     for inp, out in rates)
+        kind = 'observed_usage_lower_bound'
+    return dict(method=row['method'], llm_model=row['llm_model'], llm_calls=row['llm_calls'],
+                input_usage_calls=row['llm_calls_with_input_tokens'], output_usage_calls=row['llm_calls_with_output_tokens'],
+                input_tokens_observed=row['llm_input_tokens_observed'], output_tokens_observed=row['llm_output_tokens_observed'],
+                display_kind=kind, displayed_cost_usd_low=low, displayed_cost_usd_high=high,
+                full_llm_cost_usd_low=row['llm_estimated_cost_usd_low'],
+                full_llm_cost_usd_high=row['llm_estimated_cost_usd_high'])
+
+
+def plot_reports(out, rows, llm_rates=None):
     import matplotlib
     matplotlib.use('Agg')
     import matplotlib.pyplot as plt
@@ -103,12 +119,21 @@ def plot_reports(out, rows):
     axes[1, 0].scatter([r['p95_e2e_latency_ms'] / 1000 for r in rows], y, label='P95', marker='x', color=colors)
     axes[1, 0].set_xlabel('Reconstructed terminal-request latency (seconds)')
     axes[1, 0].legend()
-    for i, row in enumerate(rows):
-        low, high = row['llm_estimated_cost_usd_low'], row['llm_estimated_cost_usd_high']
-        if low is not None and high is not None:
+    llm_rates = ev.pilot.RATES if llm_rates is None else llm_rates
+    cost_rows = [cost_plot_row(row, llm_rates.get(row['llm_model'])) for row in rows]
+    for i, row in enumerate(cost_rows):
+        low, high = row['displayed_cost_usd_low'], row['displayed_cost_usd_high']
+        if row['display_kind'] == 'complete_estimate':
             axes[1, 1].plot([low, high], [i, i], color=colors[i], lw=3, marker='o')
+        elif row['display_kind'] == 'observed_usage_lower_bound':
+            axes[1, 1].plot([low, high], [i, i], color=colors[i], lw=2, marker='>',
+                            markerfacecolor='white', markersize=8, label='Observed-usage lower bound')
+            axes[1, 1].annotate(f'>= ${low:.5f}\nobserved usage only', (low, i), xytext=(-10, -15),
+                                textcoords='offset points', ha='right', va='bottom', fontsize=8)
         else:
             axes[1, 1].text(0, i, 'Token usage incomplete', va='center', fontsize=8, color='#666666')
+    if any(row['display_kind'] == 'observed_usage_lower_bound' for row in cost_rows):
+        axes[1, 1].legend(loc='lower right', fontsize=8)
     axes[1, 1].set_xlabel('LLM scenario cost estimate (USD); JEV excluded')
     axes[1, 1].set_title('Stored v1 price assumptions; terminal responses only')
     for ax in axes.flat:
@@ -118,6 +143,13 @@ def plot_reports(out, rows):
     fig.suptitle('VitaminC v2 independent test | no threshold retuning on test')
     fig.savefig(out / 'final_eval_results.png', dpi=160)
     plt.close(fig)
+    ev.write_csv(out / 'cost_plot_data.csv', cost_rows)
+    if (out / 'summary.csv').exists() and (out / 'report_metadata.json').exists():
+        ev.write_json(out / 'cost_plot_metadata.json', dict(
+            summary_sha256=ev.digest(out / 'summary.csv'),
+            report_metadata_sha256=ev.digest(out / 'report_metadata.json'),
+            llm_rates_usd_per_million_tokens=llm_rates,
+            cost_note='Historical-price estimates from terminal calls only; JEV excluded. Incomplete usage is displayed as an observed-token subtotal/lower bound. Missing charges are unknown, not zero; full costs remain null in summary.csv.'))
 
 
 def generate_reports(out, samples, results, cutoffs, config, jev_rates=None, jev_per_1000=None):
@@ -145,8 +177,8 @@ def generate_reports(out, samples, results, cutoffs, config, jev_rates=None, jev
                   uncertainty_note='10000 paired page-cluster bootstrap repetitions, seed 20261109; conditional on this sample and its original labels.',
                   llm_rates_usd_per_million_tokens={m: ev.pilot.RATES[m] for m in ev.LLMS.values()},
                   jev_rates_usd_per_million_tokens=jev_rates, jev_usd_per_1000_calls=jev_per_1000)
-    plot_reports(out, rows)
     ev.write_json(out / 'report_metadata.json', report)
+    plot_reports(out, rows, report['llm_rates_usd_per_million_tokens'])
     print(json.dumps([{'method': r['method'], 'llm': r['llm_model'], 'accuracy': r['accuracy_all'], 'cutoff': r['confidence_cutoff']} for r in rows], indent=2), flush=True)
     return rows
 

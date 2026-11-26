@@ -164,6 +164,27 @@ class Checkpoints(unittest.TestCase):
                 self.assertEqual(run.call_count, 2)
 
 
+class CostPlot(unittest.TestCase):
+    def test_missing_usage_is_a_subtotal_not_a_complete_or_free_request(self):
+        rates = ((2., 6.), (2., 6.))
+        good = dict(status='ok', input_tokens=326333, output_tokens=1999)
+        missing = dict(status='error', input_tokens=None, output_tokens=None)
+        for records, expected in (([good, missing], 'observed_usage_lower_bound'),
+                                  ([missing], 'unavailable'), ([], 'complete_estimate')):
+            usage = ev.usage_and_cost(records, rates)
+            row = dict(method='llm_only', llm_model=ev.LLMS['qwen'],
+                       **{'llm_' + k: v for k, v in usage.items()})
+            display = final.cost_plot_row(row, rates)
+            self.assertEqual(display['display_kind'], expected)
+            if good in records:
+                self.assertAlmostEqual(display['displayed_cost_usd_low'], .66466)
+            if records:
+                self.assertIsNone(display['full_llm_cost_usd_low'])
+                self.assertIsNone(row['llm_estimated_cost_usd_low'])
+            if records == [missing]:
+                self.assertIsNone(display['displayed_cost_usd_low'])
+
+
 class EndToEndReports(unittest.TestCase):
     def test_offline_validation_artifact_and_fixed_test_reports(self):
         samples = [sample(i) for i in range(30)]
